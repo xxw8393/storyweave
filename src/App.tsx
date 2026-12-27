@@ -460,7 +460,7 @@ export default function App() {
     const llm = await callLocalLLM('', `脑洞讨论：${text}\n请结合核心公理与人物人设给出简洁有张力的剧情建议。`);
     const reply =
       llm ||
-      `这个点子很有张力！建议分两步埋进剧情：先用细节侧面暗示「${text.slice(0, 18)}」，再在下一场对峙里引爆人物两难。你可以点下方「提炼成新章节」直接建章。`;
+      `这个点子很有张力！建议分两步埋进剧情：先用细节侧面暗示「${text.slice(0, 18)}」，再在下一场对峙里引爆人物两难。你可以点上方「提炼成新章节」直接建章。`;
     setChatMsgs((prev) => [...prev, { role: 'ai', text: reply }]);
   };
 

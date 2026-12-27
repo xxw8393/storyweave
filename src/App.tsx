@@ -155,6 +155,33 @@ export default function App() {
     showToast('已导出 JSON 备份');
   };
 
+  const importJsonBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as StoryWeaveProject;
+        if (!parsed.title && !parsed.chapterTitle) throw new Error('invalid');
+        const restored: StoryWeaveProject = {
+          ...DEFAULT_PROJECT,
+          ...parsed,
+          id: parsed.id || `proj_${Date.now()}`,
+        };
+        setProjects((prev) => [restored, ...prev.filter((p) => p.id !== restored.id)]);
+        setActiveId(restored.id);
+        void saveProjectToDB(restored);
+        const firstCh = restored.chapters?.[0];
+        if (editor) editor.commands.setContent(firstCh?.contentHtml || restored.contentHtml || '<p></p>');
+        showToast(`已导入恢复《${restored.title}》`);
+      } catch {
+        showToast('⚠ 备份文件格式无效');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   useEffect(() => {
     void loadAllProjects().then((list) => {
       setProjects(list);
@@ -448,6 +475,21 @@ export default function App() {
             </select>
             <button onClick={exportFullMarkdown}>导出 MD</button>
             <button onClick={exportJsonBackup}>备份</button>
+            <label style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+              <span
+                style={{
+                  border: '1px solid var(--hairline)',
+                  background: 'rgba(255, 255, 255, 0.85)',
+                  borderRadius: 999,
+                  padding: '6px 13px',
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                }}
+              >
+                导入
+              </span>
+              <input type="file" accept="application/json" style={{ display: 'none' }} onChange={importJsonBackup} />
+            </label>
             <button onClick={() => setShowModelModal(true)}>
               {modelCfg.enabled ? `● ${modelCfg.model}` : '⚙ 本地模型'}
             </button>

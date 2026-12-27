@@ -168,3 +168,53 @@ select, input, textarea {
 .modal-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); backdrop-filter: blur(8px); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-box { width: 100%; max-width: 460px; background: rgba(255, 255, 255, 0.94); border-radius: 20px; overflow: hidden; box-shadow: 0 28px 64px rgba(0, 0, 0, 0.18); }
 .toast { position: fixed; bottom: 22px; left: 26px; z-index: 60; background: rgba(29, 29, 31, 0.88); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12.5px; }
+
+/* ===== Mobile Responsive (Android / iOS narrow screens) ===== */
+@media (max-width: 768px) {
+  header.topbar { height: auto; padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
+  .top-controls { width: 100%; overflow-x: auto; padding-bottom: 2px; }
+  .stage { padding: 10px 10px 76px 10px; }
+  .journal-page { border-radius: 14px; }
+  .page-meta { padding: 12px 14px 10px; }
+  .editor-wrap { padding: 14px 16px 20px; }
+  .ai-bar { padding: 10px 12px; }
+  .env-status { display: none; }
+
+  /* Convert right edge bookmarks to a bottom floating icon dock */
+  .edge-tabs {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    transform: none;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(22px) saturate(180%);
+    border-top: 1px solid var(--hairline);
+  }
+  .edge-tab {
+    transform: none;
+    width: 44px !important;
+    height: 44px !important;
+    opacity: 0.92;
+  }
+  .edge-tab svg { width: 34px; height: 34px; }
+  .edge-tab:hover, .edge-tab.active { transform: translateY(-3px) scale(1.06); }
+
+  /* Convert right side drawer to a bottom sheet */
+  .drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 62px;
+    width: 100%;
+    height: 58vh;
+    border-radius: 20px 20px 0 0;
+    transform: translateY(120%);
+  }
+  .drawer.open { transform: translateY(0); }
+}
+

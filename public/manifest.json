@@ -1,0 +1,11 @@
+{
+  "name": "叙织手帐 StoryWeave",
+  "short_name": "叙织手帐",
+  "description": "本地优先的全流程 AI 文学创作手帐",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
+  "orientation": "any",
+  "icons": []
+}

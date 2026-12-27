@@ -46,6 +46,7 @@ export const DEFAULT_MODEL_CONFIG: LocalModelConfig = {
   enabled: false,
   baseUrl: 'http://localhost:11434/v1',
   model: 'qwen2.5:14b',
+  temperature: 0.7,
 };
 
 export const ERA_PRESETS: Record<string, string[]> = {

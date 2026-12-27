@@ -20,7 +20,7 @@ export async function callLocalChat(
   cfg: LocalModelConfig,
   system: string,
   user: string,
-  temperature = 0.7
+  temperature?: number
 ): Promise<string | null> {
   if (!cfg.enabled || !cfg.baseUrl) return null;
   const controller = new AbortController();
@@ -36,7 +36,7 @@ export async function callLocalChat(
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        temperature,
+        temperature: temperature ?? cfg.temperature ?? 0.7,
       }),
     });
     if (!res.ok) return null;

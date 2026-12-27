@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Highlight from '@tiptap/extension-highlight';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { buildSystemPrompt, callLocalChat, testLocalModel } from './ai';
@@ -26,6 +27,7 @@ export default function App() {
 
   const [modelCfg, setModelCfg] = useState<LocalModelConfig>(DEFAULT_MODEL_CONFIG);
   const [activeTab, setActiveTab] = useState<EdgeTabId | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
   const [showVoice, setShowVoice] = useState(false);
   const [voiceInput, setVoiceInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -35,6 +37,7 @@ export default function App() {
   const [selectedText, setSelectedText] = useState('');
   const [newAllow, setNewAllow] = useState('');
   const [newInsp, setNewInsp] = useState('');
+  const [inspFilter, setInspFilter] = useState('全部');
   const [chatMsgs, setChatMsgs] = useState<Array<{ role: 'user' | 'ai'; text: string }>>([
     { role: 'ai', text: '把你的脑洞告诉我，我们可以聊出反转与冲突，再一键提炼成新章节。' },
   ]);
@@ -52,7 +55,7 @@ export default function App() {
   }, [project]);
 
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: [StarterKit, Highlight.configure({ multicolor: true })],
     content: activeChapter.contentHtml,
     onUpdate: ({ editor: ed }) => {
       const html = ed.getHTML();
@@ -366,14 +369,30 @@ export default function App() {
     showToast(llmText ? '本地模型已扩写进正文' : '已将口述概述扩写进正文');
   };
 
+  const saveSnapshot = (label: string) => {
+    if (!editor) return;
+    const snap = {
+      id: `snap_${Date.now()}`,
+      chapterId: activeChapter.id,
+      label,
+      time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+      contentHtml: editor.getHTML(),
+    };
+    setProject((prev) => ({
+      ...prev,
+      snapshots: [snap, ...(prev.snapshots || [])].slice(0, 12),
+    }));
+  };
+
   const lockSelected = () => {
-    if (!selectedText) return;
+    if (!selectedText || !editor) return;
+    editor.chain().focus().setHighlight({ color: '#fde68a' }).run();
     setProject((prev) => ({
       ...prev,
       lockedSpans: prev.lockedSpans.includes(selectedText) ? prev.lockedSpans : [selectedText, ...prev.lockedSpans],
-      aiLog: `🔒 已固化片段（后续 AI 重写/扩写将跳过）：\n“${selectedText.slice(0, 80)}”`,
+      aiLog: `🔒 已固化片段（已标为淡金底色，后续 AI 重写/扩写将跳过）：\n“${selectedText.slice(0, 80)}”`,
     }));
-    showToast('已固化选中片段');
+    showToast('已固化并高亮选中片段');
     setActiveTab('ai');
   };
 
@@ -384,6 +403,7 @@ export default function App() {
       showToast('⚠ 该片段已固化，请先解除固化');
       return;
     }
+    saveSnapshot(mode === 'polish' ? 'AI 润色前' : 'AI 重写前');
     const llm = await callLocalLLM(
       `严格遵守核心公理：${project.axiom}。严禁改动已固化片段：${project.lockedSpans.join(' / ')}`,
       `${mode === 'polish' ? '仅润色' : '仅重写'}以下片段：\n${selectedText}`
@@ -394,7 +414,7 @@ export default function App() {
         ? `${selectedText.replace(/。$/, '')}——空气像一根绷紧的弦。`
         : `${selectedText.replace(/。$/, '')}。灯光在潮湿木纹上微晃，沉默比质问更有压迫感。`);
     editor.chain().focus().insertContent(out).run();
-    showToast(mode === 'polish' ? '已润色选中片段' : '已重写选中片段');
+    showToast(mode === 'polish' ? '已润色选中片段（已自动存快照）' : '已重写选中片段（已自动存快照）');
   };
 
   const triggerAI = async (mode: 'continue' | 'check') => {
@@ -532,14 +552,15 @@ export default function App() {
               </span>
               <input type="file" accept="application/json" style={{ display: 'none' }} onChange={importJsonBackup} />
             </label>
+            <button onClick={() => setFocusMode((v) => !v)}>{focusMode ? '退出专注' : '专注'}</button>
             <button onClick={() => setShowModelModal(true)}>
               {modelCfg.enabled ? `● ${modelCfg.model}` : '⚙ 本地模型'}
             </button>
           </div>
         </header>
 
-        <div className="stage">
-          <div className="journal-page">
+        <div className="stage" style={focusMode ? { paddingRight: 28, paddingLeft: 28 } : undefined}>
+          <div className="journal-page" style={focusMode ? { maxWidth: 760 } : undefined}>
             <div className="page-meta" style={{ gap: 10, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 220 }}>
                 <select
@@ -574,15 +595,25 @@ export default function App() {
                 />
               </div>
               <div className="meta-right">
-                <span>本章 {wordCount} 字</span>
+                <span>本章 {wordCount} / {project.dailyGoal || 2000} 字</span>
                 <span>全书 {bookWordCount} 字</span>
                 <span>已保存</span>
               </div>
             </div>
 
-            {selectedText && (
+            {selectedText && editor && (
               <div className="sel-toolbar">
-                <span style={{ fontSize: 11, color: 'var(--ink-secondary)', padding: '0 4px' }}>已选 {selectedText.length} 字</span>
+                <button style={{ padding: '3px 8px', fontWeight: 700 }} onClick={() => editor.chain().focus().toggleBold().run()} title="加粗">B</button>
+                <button style={{ padding: '3px 8px', fontStyle: 'italic' }} onClick={() => editor.chain().focus().toggleItalic().run()} title="斜体">I</button>
+                {['#fef08a', '#bbf7d0', '#bae6fd', '#fecdd3'].map((c) => (
+                  <button
+                    key={c}
+                    title="荧光笔高亮"
+                    style={{ width: 18, height: 18, padding: 0, borderRadius: '50%', background: c, border: '1px solid rgba(0,0,0,0.16)' }}
+                    onClick={() => editor.chain().focus().toggleHighlight({ color: c }).run()}
+                  />
+                ))}
+                <button style={{ padding: '3px 7px', fontSize: 11 }} onClick={() => editor.chain().focus().unsetHighlight().run()} title="清除高亮">无</button>
                 <button className="primary" onClick={lockSelected}>🔒 固化</button>
                 <button onClick={() => rewriteSelected('rewrite')}>↻ 重写</button>
                 <button onClick={() => rewriteSelected('polish')}>✦ 润色</button>
@@ -865,7 +896,21 @@ export default function App() {
                   ))}
                 </div>
               )}
-              {project.inspirations.map((n) => (
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {['全部', '伏笔', '台词', '灵感'].map((tag) => (
+                  <button
+                    key={tag}
+                    className={inspFilter === tag ? 'primary' : ''}
+                    style={{ padding: '2px 9px', fontSize: 11.5 }}
+                    onClick={() => setInspFilter(tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+              {project.inspirations
+                .filter((n) => inspFilter === '全部' || n.tag === inspFilter)
+                .map((n) => (
                 <div key={n.id} className="note-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                     <span className="badge accent">{n.tag}</span>
@@ -897,6 +942,26 @@ export default function App() {
           {activeTab === 'ai' && (
             <>
               <div className="note-card" style={{ whiteSpace: 'pre-wrap' }}>{project.aiLog}</div>
+              {(project.snapshots || []).length > 0 && (
+                <div className="note-card">
+                  <strong>版本快照（{(project.snapshots || []).length}）</strong>
+                  {(project.snapshots || []).map((snap) => (
+                    <div key={snap.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--ink-secondary)', marginTop: 6 }}>
+                      <span>{snap.time} · {snap.label}</span>
+                      <button
+                        style={{ padding: '2px 8px', fontSize: 11 }}
+                        onClick={() => {
+                          if (!editor) return;
+                          editor.commands.setContent(snap.contentHtml);
+                          showToast(`已恢复快照：${snap.label}`);
+                        }}
+                      >
+                        恢复
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {project.lockedSpans.length > 0 && (
                 <div className="note-card">
                   <strong>已固化定稿（{project.lockedSpans.length}）</strong>
@@ -975,6 +1040,17 @@ export default function App() {
               </label>
               <input value={modelCfg.baseUrl} onChange={(e) => setModelCfg((m) => ({ ...m, baseUrl: e.target.value }))} placeholder="http://localhost:11434/v1" />
               <input value={modelCfg.model} onChange={(e) => setModelCfg((m) => ({ ...m, model: e.target.value }))} placeholder="qwen2.5:14b" />
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--ink-secondary)' }}>
+                <span>创意度（Temperature）：{(modelCfg.temperature ?? 0.7).toFixed(2)}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={modelCfg.temperature ?? 0.7}
+                  onChange={(e) => setModelCfg((m) => ({ ...m, temperature: parseFloat(e.target.value) }))}
+                />
+              </label>
               {modelStatus && <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>{modelStatus}</div>}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button onClick={testModel}>测试连接</button>

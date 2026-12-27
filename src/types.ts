@@ -33,6 +33,14 @@ export interface Chapter {
   contentHtml: string;
 }
 
+export interface ChapterSnapshot {
+  id: string;
+  chapterId: string;
+  label: string;
+  time: string;
+  contentHtml: string;
+}
+
 export interface StoryWeaveProject {
   id: string;
   title: string;
@@ -50,6 +58,8 @@ export interface StoryWeaveProject {
   inspirations: InspirationItem[];
   stickers: StickerItem[];
   lockedSpans: string[];
+  snapshots?: ChapterSnapshot[];
+  dailyGoal?: number;
   aiLog: string;
 }
 
@@ -57,4 +67,5 @@ export interface LocalModelConfig {
   enabled: boolean;
   baseUrl: string;
   model: string;
+  temperature?: number;
 }

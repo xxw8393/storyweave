@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { buildSystemPrompt, callLocalChat, testLocalModel } from './ai';
-import { DEFAULT_MODEL_CONFIG, DEFAULT_PROJECT } from './defaultData';
+import { DEFAULT_MODEL_CONFIG, DEFAULT_PROJECT, ERA_PRESETS } from './defaultData';
 import { deleteProjectFromDB, loadAllProjects, loadModelConfig, saveModelConfig, saveProjectToDB } from './storage';
 import { EdgeTabId, EnvMode, LocalModelConfig, StoryWeaveProject } from './types';
 
@@ -35,6 +35,10 @@ export default function App() {
   const [selectedText, setSelectedText] = useState('');
   const [newAllow, setNewAllow] = useState('');
   const [newInsp, setNewInsp] = useState('');
+  const [chatMsgs, setChatMsgs] = useState<Array<{ role: 'user' | 'ai'; text: string }>>([
+    { role: 'ai', text: '把你的脑洞告诉我，我们可以聊出反转与冲突，再一键提炼成新章节。' },
+  ]);
+  const [chatInput, setChatInput] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const beaconRef = useRef<HTMLDivElement | null>(null);
@@ -426,6 +430,44 @@ export default function App() {
       showToast('已贴入图片');
     };
     reader.readAsDataURL(file);
+  };
+
+  const sendBrainstorm = async () => {
+    const text = chatInput.trim();
+    if (!text) return;
+    setChatMsgs((prev) => [...prev, { role: 'user', text }]);
+    setChatInput('');
+    const llm = await callLocalLLM('', `脑洞讨论：${text}\n请结合核心公理与人物人设给出简洁有张力的剧情建议。`);
+    const reply =
+      llm ||
+      `这个点子很有张力！建议分两步埋进剧情：先用细节侧面暗示「${text.slice(0, 18)}」，再在下一场对峙里引爆人物两难。你可以点下方「提炼成新章节」直接建章。`;
+    setChatMsgs((prev) => [...prev, { role: 'ai', text: reply }]);
+  };
+
+  const distillChatToChapter = () => {
+    const lastUser = [...chatMsgs].reverse().find((m) => m.role === 'user')?.text || '脑洞新章';
+    const nextNum = (project.chapters || []).length + 1;
+    const newCh = {
+      id: `ch_${Date.now()}`,
+      title: `第 ${nextNum} 章 · ${lastUser.slice(0, 12)}`,
+      contentHtml: `<p>${lastUser}</p>`,
+    };
+    setProject((p) => ({
+      ...p,
+      chapters: [...(p.chapters || []), newCh],
+      activeChapterId: newCh.id,
+      chapterTitle: newCh.title,
+      contentHtml: newCh.contentHtml,
+    }));
+    if (editor) editor.commands.setContent(newCh.contentHtml);
+    showToast(`已从脑洞提炼「${newCh.title}」`);
+  };
+
+  const changeEraPreset = (preset: string) => {
+    const list = ERA_PRESETS[preset];
+    if (!list) return;
+    setProject((p) => ({ ...p, eraPreset: preset, forbidden: [...list], allowlist: [] }));
+    showToast(`已切换时代锁：${preset}`);
   };
 
   const testModel = async () => {
@@ -825,14 +867,26 @@ export default function App() {
               )}
               {project.inspirations.map((n) => (
                 <div key={n.id} className="note-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                     <span className="badge accent">{n.tag}</span>
-                    <button
-                      style={{ padding: '2px 7px', fontSize: 11 }}
-                      onClick={() => setProject((p) => ({ ...p, inspirations: p.inspirations.filter((x) => x.id !== n.id) }))}
-                    >
-                      删
-                    </button>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        style={{ padding: '2px 7px', fontSize: 11 }}
+                        onClick={() => {
+                          if (!editor) return;
+                          editor.chain().focus('end').insertContent(`<p>${n.text}</p>`).run();
+                          showToast('已插入正文末尾');
+                        }}
+                      >
+                        插入
+                      </button>
+                      <button
+                        style={{ padding: '2px 7px', fontSize: 11 }}
+                        onClick={() => setProject((p) => ({ ...p, inspirations: p.inspirations.filter((x) => x.id !== n.id) }))}
+                      >
+                        删
+                      </button>
+                    </div>
                   </div>
                   <div style={{ marginTop: 4 }}>{n.text}</div>
                 </div>
@@ -859,6 +913,45 @@ export default function App() {
                   ))}
                 </div>
               )}
+              <div className="note-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>脑洞对话</strong>
+                  <button className="primary" style={{ padding: '3px 9px', fontSize: 11.5 }} onClick={distillChatToChapter}>
+                    ✦ 提炼成新章节
+                  </button>
+                </div>
+                <div style={{ maxHeight: 160, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {chatMsgs.map((m, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        fontSize: 12,
+                        padding: '6px 9px',
+                        borderRadius: 10,
+                        alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                        background: m.role === 'user' ? 'rgba(0,113,227,0.12)' : 'rgba(0,0,0,0.04)',
+                        maxWidth: '92%',
+                      }}
+                    >
+                      {m.text}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    style={{ flex: 1 }}
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void sendBrainstorm();
+                    }}
+                    placeholder="聊一个新反转或场景脑洞…"
+                  />
+                  <button className="primary" onClick={() => void sendBrainstorm()}>
+                    发送
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </div>
